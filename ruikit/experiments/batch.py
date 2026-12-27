@@ -241,6 +241,8 @@ def run_jobs(jobs: Sequence[Job], out: str, engine: str = "isaac", workers: int 
             if why:
                 say(f"{h} cannot run: {why}")
                 return 2
+    # Workers start in ROOT. Keep the caller's path for reports.
+    worker_out = out_path.resolve()
     if engine == "isaac":
         # a ready-made agent counts only once it is shown to get the session's tools
         # and nothing else, with its CLI as installed here (``ruikit.harness.selftest``)
@@ -248,12 +250,12 @@ def run_jobs(jobs: Sequence[Job], out: str, engine: str = "isaac", workers: int 
 
         for h, m in sorted({(j.harness, j.model) for j in todo
                             if not harnesses()[j.harness].in_process}):
-            why = harnesses()[h].preflight() or ensure(h, m, out_path / "selftest", say=say)
+            why = harnesses()[h].preflight() or ensure(h, m, worker_out / "selftest", say=say)
             if why:
                 say(f"{h} {m} cannot run: {why}")
                 return 2
     isaac = engine == "isaac"
-    work = out_path / ".workers"
+    work = worker_out / ".workers"
     work.mkdir(exist_ok=True)
     queue: List[dict] = [{"jobs": c, "after": 0.0} for c in chunks(todo, max(1, per_worker))]
     attempts: Dict[Job, int] = {}
@@ -267,7 +269,7 @@ def run_jobs(jobs: Sequence[Job], out: str, engine: str = "isaac", workers: int 
         n += 1
         stem = work / f"w{n:03d}-{os.getpid()}-{chunk[0].task}-{chunk[0].level}"
         spec = {"jobs": [asdict(j) for j in chunk], "engine": engine,
-                "out": str(out_path.resolve()), "per_worker": per_worker,
+                "out": str(worker_out), "per_worker": per_worker,
                 "base_url": base_url, "plugins": list(plugins), "record": record}
         Path(f"{stem}.spec.json").write_text(json.dumps(spec))
         Path(f"{stem}.heartbeat").unlink(missing_ok=True)

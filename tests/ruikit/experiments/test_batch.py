@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from ruibench.runner import heartbeat
 from ruikit.experiments import batch
 from ruikit.experiments import machine, plans, preflight
 from ruikit.experiments.plans import Job, chunks, parse_seeds, plan
@@ -119,6 +120,19 @@ def test_a_batch_runs_resumes_and_reports(tmp_path, model):
     # again: nothing left to run, nothing asked
     code, said = _run(tmp_path, model.url)
     assert code == 0 and model.posts == 5 and "4 done" in said[0]
+
+
+def test_workers_find_the_default_output_outside_the_checkout(tmp_path, model, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    code = batch.main(["--model", "local:example", "--task", "WK1", "--level", "easy",
+                       "--seeds", "0", "--interface", "pose", "--engine", "mock",
+                       "--base-url", model.url])
+
+    out = tmp_path / "runs" / "ruikit"
+    assert code == 0
+    assert len(list(out.glob("*/*/result.json"))) == 1
+    beat, = (out / ".workers").glob("*.heartbeat")
+    assert heartbeat.read(str(beat)) is not None
 
 
 def test_a_used_up_quota_stops_new_launches(tmp_path):
